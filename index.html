@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b4f3a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/png" href="/static/icon-192.png" />
+  <title>NSE Cash Screener — Mobile &amp; PC Live</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .data-bar-cell { position: relative; overflow: hidden; }
+    .data-bar-fill {
+      position: absolute;
+      top: 3px; bottom: 3px; left: 3px;
+      border-radius: 3px;
+      pointer-events: none;
+      z-index: 0;
+      transition: width 0.25s ease;
+    }
+    .data-bar-text { position: relative; z-index: 1; }
+    .slicer-btn { transition: all 0.12s ease; }
+    .slicer-btn.active {
+      background-color: #bfdbfe;
+      border-color: #3b82f6;
+      color: #1e3a8a;
+      font-weight: 700;
+    }
+    .sortable-th { cursor: pointer; user-select: none; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col pb-16 sm:pb-0">
+
+  <!-- Top App Bar -->
+  <header class="bg-[#0b4f3a] text-white shadow-md sticky top-0 z-40">
+    <div class="max-w-[1600px] mx-auto px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center shrink-0">
+          <i data-lucide="table-2" class="w-4 h-4 sm:w-5 sm:h-5 text-emerald-300"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-bold tracking-tight leading-tight truncate">NSE Cash Screener</h1>
+          <p id="headerSubtitle" class="text-[10px] sm:text-[11px] text-emerald-200/90 truncate">Connecting...</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button id="installAppBtn" onclick="installPwa()" class="hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 transition shadow-sm">
+          <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
+          <span>Install</span>
+        </button>
+
+        <button onclick="triggerSync()" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition shadow-sm">
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Sync NSE Data</span>
+          <span class="sm:hidden">Sync</span>
+        </button>
+
+        <label class="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white/10 hover:bg-white/20 border border-white/20 cursor-pointer transition">
+          <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+          <span>Upload CSV</span>
+          <input id="csvUploadInput" type="file" accept=".csv" class="hidden" onchange="handleCsvUpload(event)" />
+        </label>
+
+        <button onclick="exportCurrentCsv()" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white/10 hover:bg-white/20 border border-white/20 transition" title="Export CSV">
+          <i data-lucide="download" class="w-3.5 h-3.5"></i>
+        </button>
+
+        <button onclick="openSettings()" class="inline-flex items-center justify-center p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg text-xs font-medium bg-white/10 hover:bg-white/20 border border-white/20 transition" title="Mobile Link & Settings">
+          <i data-lucide="settings" class="w-4 h-4 sm:w-3.5 sm:h-3.5"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Sync Progress Bar -->
+    <div id="syncProgressWrap" class="hidden bg-emerald-950/90 border-t border-emerald-700/60 px-3 sm:px-4 py-2">
+      <div class="max-w-[1600px] mx-auto">
+        <div class="flex justify-between text-[11px] text-emerald-200 mb-1">
+          <span id="syncProgressText" class="truncate pr-2">Syncing NSE data...</span>
+          <span id="syncProgressPct" class="tabular-nums font-semibold shrink-0">0%</span>
+        </div>
+        <div class="w-full h-1.5 bg-emerald-900 rounded-full overflow-hidden">
+          <div id="syncProgressBar" class="h-full bg-emerald-400 transition-all duration-300" style="width: 5%"></div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Desktop Tab Bar -->
+  <nav class="hidden sm:block bg-white border-b border-slate-200 shadow-sm">
+    <div class="max-w-[1600px] mx-auto px-4 flex items-center justify-between">
+      <div class="flex items-center gap-1">
+        <button id="tabAnalysis" onclick="switchTab('analysis')" class="px-4 py-2.5 text-sm font-semibold border-b-2 border-emerald-700 text-emerald-800 flex items-center gap-2">
+          <i data-lucide="bar-chart-3" class="w-4 h-4"></i> Analysis
+        </button>
+        <button id="tabJacpots" onclick="switchTab('jacpots')" class="px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-600 hover:text-slate-900 flex items-center gap-2">
+          <i data-lucide="sparkles" class="w-4 h-4"></i> Jacpots
+          <span id="jacpotCountBadge" class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-100 text-emerald-800 tabular-nums">0</span>
+        </button>
+      </div>
+      <div id="dbSummaryText" class="text-xs text-slate-500 tabular-nums">Loading...</div>
+    </div>
+  </nav>
+
+  <!-- Toast -->
+  <div id="toastBox" class="fixed bottom-20 sm:bottom-5 left-3 right-3 sm:left-auto sm:right-5 z-50 hidden sm:max-w-md px-4 py-3 rounded-xl shadow-xl border text-xs font-medium bg-slate-900 text-white border-slate-700"></div>
+
+  <!-- Main Content -->
+  <main class="max-w-[1600px] w-full mx-auto px-3 sm:px-4 py-3 sm:py-4 flex-1 space-y-3 sm:space-y-4">
+
+    <!-- Empty DB Banner -->
+    <section id="emptyDbBanner" class="hidden bg-amber-50 border border-amber-300 rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+      <div>
+        <h2 class="text-sm font-bold text-amber-950">Local NSE Database Abhi Empty Hai</h2>
+        <p class="text-xs text-amber-900/90 mt-0.5">Sabhi ~3,600+ NSE listed companies ka Bhavcopy + Delivery data download karne ke liye Sync tap karein.</p>
+      </div>
+      <button onclick="triggerSync()" class="w-full sm:w-auto px-4 py-2.5 rounded-lg text-xs font-bold bg-emerald-700 hover:bg-emerald-800 text-white shadow-sm">
+        Sync All NSE Stocks Now
+      </button>
+    </section>
+
+    <!-- ===================== ANALYSIS TAB ===================== -->
+    <section id="viewAnalysis" class="space-y-3 sm:space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4">
+
+        <!-- Symbol Search & Hero Card -->
+        <div class="lg:col-span-4 bg-white rounded-xl border border-slate-200 shadow-sm p-3.5 sm:p-4 flex flex-col justify-between gap-3">
+          <div class="space-y-3">
+            <div class="flex items-center gap-2">
+              <div class="relative flex-1">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                <input
+                  id="symbolSearchInput"
+                  type="text"
+                  autocomplete="off"
+                  placeholder="Search 3,600+ NSE stocks..."
+                  class="w-full pl-9 pr-3 py-2.5 text-xs sm:text-sm font-semibold rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                />
+                <div id="symbolDropdown" class="hidden absolute left-0 right-0 mt-1 max-h-72 overflow-y-auto bg-white rounded-xl border border-slate-200 shadow-xl z-30 divide-y divide-slate-100"></div>
+              </div>
+              <button onclick="reloadCurrentSymbol()" class="p-2.5 rounded-xl border border-slate-300 bg-slate-50 active:bg-slate-200 text-slate-700" title="Refresh">
+                <i data-lucide="rotate-cw" class="w-4 h-4"></i>
+              </button>
+            </div>
+
+            <!-- Hero Price Box -->
+            <div class="bg-slate-50 rounded-xl border border-slate-200/80 p-3 flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Symbol</span>
+                  <button onclick="togglePinCurrent()" id="pinBtn" class="text-[11px] font-semibold text-emerald-700">+ Pin</button>
+                </div>
+                <div id="heroSymbol" class="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 truncate">—</div>
+                <div id="heroCompany" class="text-[11px] text-slate-500 truncate">Search any NSE stock</div>
+                <div id="heroDate" class="text-[10px] text-slate-500 mt-0.5 tabular-nums"></div>
+              </div>
+              <div class="text-right shrink-0">
+                <div id="heroClose" class="text-xl sm:text-2xl font-extrabold tabular-nums text-slate-900">—</div>
+                <div id="heroChange" class="text-xs font-bold tabular-nums">—</div>
+                <div id="heroPeriodReturn" class="text-[11px] font-semibold tabular-nums text-slate-600 mt-0.5">—</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Horizontal Scrollable Watchlist on Mobile -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Watchlist</span>
+              <span id="deliveryModePill" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">Exact Delivery</span>
+            </div>
+            <div id="watchlistPills" class="flex sm:flex-wrap gap-1.5 overflow-x-auto no-scrollbar pb-1"></div>
+          </div>
+        </div>
+
+        <!-- Rolling Period Averages -->
+        <div class="lg:col-span-8 bg-white rounded-xl border border-slate-200 shadow-sm p-3.5 sm:p-4 overflow-x-auto">
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700">Rolling Averages (1D – 50D)</h2>
+            <span class="text-[10px] text-slate-400">Swipe →</span>
+          </div>
+          <table class="w-full text-xs border-collapse min-w-[580px]">
+            <thead>
+              <tr class="bg-slate-100 text-slate-600 border-y border-slate-200">
+                <th class="text-left py-2 px-2 font-semibold">Period</th>
+                <th class="text-right py-2 px-2 font-semibold">% CHG</th>
+                <th id="rollHdrDelivPct" class="text-right py-2 px-2 font-semibold">% DELIV</th>
+                <th class="text-right py-2 px-2 font-semibold">ACTION</th>
+                <th id="rollHdrDelivCr" class="text-right py-2 px-2 font-semibold">DELIV CR.</th>
+                <th class="text-right py-2 px-2 font-semibold">DELIV QTY</th>
+                <th class="text-right py-2 px-2 font-semibold">VOLUME</th>
+              </tr>
+            </thead>
+            <tbody id="rollingTableBody" class="divide-y divide-slate-100 tabular-nums"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Trend Chart -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-3.5 sm:p-4">
+        <div class="mb-2">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700">Close vs VWAP &amp; Volume</h2>
+          <p class="text-[11px] text-slate-500">Green bars = <span class="font-bold text-emerald-700">JACPOT</span> sessions</p>
+        </div>
+        <div class="h-52 sm:h-60 w-full">
+          <canvas id="trendChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Daily Table -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-3.5 py-2.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700">Daily Screener</h2>
+          <div class="flex items-center gap-2">
+            <button onclick="toggleDailySort('delivPct')" class="px-2.5 py-1 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 text-[11px] font-bold">
+              % DELIV <span id="dailyDelivBtnArrow">↕</span>
+            </button>
+            <select id="resultFilterSelect" onchange="renderDailyTable()" class="text-xs border border-slate-300 rounded-lg px-2 py-1 bg-white font-medium">
+              <option value="ALL">All</option>
+              <option value="JACPOT">JACPOT</option>
+              <option value="^">Strong (^)</option>
+            </select>
+          </div>
+        </div>
+        <div class="overflow-x-auto max-h-[480px]">
+          <table class="w-full text-xs border-collapse min-w-[960px]">
+            <thead class="bg-slate-700 text-white sticky top-0 z-10">
+              <tr>
+                <th onclick="toggleDailySort('date')" class="sortable-th py-2 px-2 text-left font-semibold">DATE</th>
+                <th class="py-2 px-2 text-right font-semibold">CLOSE</th>
+                <th class="py-2 px-2 text-right font-semibold">VWAP</th>
+                <th onclick="toggleDailySort('pctPriceCng')" class="sortable-th py-2 px-2 text-right font-semibold">% CHG</th>
+                <th onclick="toggleDailySort('delivPct')" class="sortable-th py-2 px-2 text-right font-semibold"><span id="tblHdrDelivPct">% DELIV</span> <span id="dsort-delivPct">↕</span></th>
+                <th onclick="toggleDailySort('action')" class="sortable-th py-2 px-2 text-right font-semibold">ACTION</th>
+                <th onclick="toggleDailySort('delivInCr')" class="sortable-th py-2 px-2 text-right font-semibold"><span id="tblHdrDelivCr">DELIV CR.</span></th>
+                <th onclick="toggleDailySort('avgDelivChg')" class="sortable-th py-2 px-2 text-right font-semibold">AVG DELIV %</th>
+                <th class="py-2 px-2 text-center font-semibold">RESULT</th>
+                <th class="py-2 px-2 text-right font-semibold">DELIV QTY</th>
+                <th class="py-2 px-2 text-right font-semibold">VOLUME</th>
+              </tr>
+            </thead>
+            <tbody id="dailyTableBody" class="divide-y divide-slate-200 tabular-nums"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== JACPOTS TAB ===================== -->
+    <section id="viewJacpots" class="hidden space-y-3">
+
+      <!-- Mobile Compact Slicers (Date Select + Days Pills) -->
+      <div class="lg:hidden bg-white rounded-xl border border-slate-200 shadow-sm p-3 space-y-2.5">
+        <div class="flex items-center gap-2">
+          <select id="mobileDateSelect" onchange="selectDateFilter(this.value)" class="flex-1 text-xs font-bold border border-slate-300 rounded-lg px-2.5 py-2 bg-slate-50 tabular-nums"></select>
+          <select id="mobileSortSelect" onchange="onJacpotSortSelect(this.value)" class="flex-1 text-xs font-bold border border-emerald-300 rounded-lg px-2.5 py-2 bg-emerald-50 text-emerald-900">
+            <option value="delivInCr:desc">DELIV CR. ↓</option>
+            <option value="delivPct:asc">% DELIV Low → High</option>
+            <option value="delivPct:desc">% DELIV High → Low</option>
+            <option value="close:asc">CLOSE Low → High</option>
+            <option value="symbol:asc">SYMBOL A → Z</option>
+          </select>
+        </div>
+        <div id="mobileDaysPills" class="flex gap-1.5 overflow-x-auto no-scrollbar">
+          <button onclick="selectDaysFilter('ALL')" data-days="ALL" class="slicer-btn active px-3 py-1.5 rounded-lg border border-slate-300 text-xs shrink-0">All</button>
+          <button onclick="selectDaysFilter('1 Day')" data-days="1 Day" class="slicer-btn px-3 py-1.5 rounded-lg border border-slate-300 text-xs shrink-0">1 Day</button>
+          <button onclick="selectDaysFilter('5 Day')" data-days="5 Day" class="slicer-btn px-3 py-1.5 rounded-lg border border-slate-300 text-xs shrink-0">5 Day</button>
+          <button onclick="selectDaysFilter('20 Day')" data-days="20 Day" class="slicer-btn px-3 py-1.5 rounded-lg border border-slate-300 text-xs shrink-0">20 Day</button>
+          <button onclick="selectDaysFilter('50 Day')" data-days="50 Day" class="slicer-btn px-3 py-1.5 rounded-lg border border-slate-300 text-xs shrink-0">50 Day</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <!-- Jacpots Table -->
+        <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+          <div class="px-3.5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700">NSE Jacpots Scanner</h2>
+              <p id="jacpotScanMeta" class="text-[11px] text-slate-500">Loading...</p>
+            </div>
+            <div class="flex items-center gap-2 w-full sm:w-auto">
+              <select id="jacpotSortSelect" onchange="onJacpotSortSelect(this.value)" class="hidden lg:block text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white font-medium text-slate-700">
+                <option value="delivInCr:desc">Sort: DELIV CR. (High → Low)</option>
+                <option value="delivPct:asc">Sort: % DELIV (Low → High)</option>
+                <option value="delivPct:desc">Sort: % DELIV (High → Low)</option>
+                <option value="close:asc">Sort: CLOSE (Low → High)</option>
+                <option value="symbol:asc">Sort: SYMBOL (A → Z)</option>
+              </select>
+              <input
+                id="jacpotFilterInput"
+                type="text"
+                placeholder="Filter symbol..."
+                oninput="debouncedLoadJacpots()"
+                class="flex-1 sm:w-36 text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              />
+            </div>
+          </div>
+          <div class="overflow-x-auto max-h-[620px]">
+            <table class="w-full text-xs border-collapse">
+              <thead class="bg-[#5c8d3e] text-white sticky top-0 z-10">
+                <tr>
+                  <th onclick="toggleJacpotSort('symbol')" class="sortable-th py-2 px-2.5 text-left font-semibold">SYMBOL <span id="jsort-symbol">↕</span></th>
+                  <th onclick="toggleJacpotSort('days')" class="sortable-th py-2 px-2 text-left font-semibold">DAYS</th>
+                  <th onclick="toggleJacpotSort('close')" class="sortable-th py-2 px-2 text-right font-semibold">CLOSE <span id="jsort-close">↕</span></th>
+                  <th onclick="toggleJacpotSort('delivPct')" class="sortable-th py-2 px-2 text-right font-semibold">% DELIV <span id="jsort-delivPct">↕</span></th>
+                  <th onclick="toggleJacpotSort('delivInCr')" class="sortable-th py-2 px-2.5 text-right font-semibold">DELIV CR. <span id="jsort-delivInCr">▼</span></th>
+                </tr>
+              </thead>
+              <tbody id="jacpotsTableBody" class="divide-y divide-slate-200 tabular-nums"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Desktop Slicers -->
+        <div class="hidden lg:grid lg:col-span-5 grid-cols-12 gap-4 items-start">
+          <div class="col-span-8 bg-white rounded-xl border-2 border-blue-200 shadow-sm p-3">
+            <div class="flex items-center justify-between mb-2 pb-1.5 border-b border-slate-200">
+              <span class="text-xs font-bold text-slate-800 uppercase">DATE</span>
+              <span class="text-[11px] text-slate-500">Click date</span>
+            </div>
+            <div id="dateSlicerGrid" class="grid grid-cols-3 gap-1.5 max-h-[480px] overflow-y-auto pr-1"></div>
+          </div>
+          <div class="col-span-4 bg-white rounded-xl border-2 border-blue-200 shadow-sm p-3">
+            <div class="mb-2 pb-1.5 border-b border-slate-200">
+              <span class="text-xs font-bold text-slate-800 uppercase">DAYS</span>
+            </div>
+            <div id="daysSlicerGrid" class="flex flex-col gap-1.5">
+              <button onclick="selectDaysFilter('ALL')" data-days="ALL" class="slicer-btn active px-2.5 py-2 rounded border border-slate-300 text-xs text-left bg-slate-50">All Windows</button>
+              <button onclick="selectDaysFilter('1 Day')" data-days="1 Day" class="slicer-btn px-2.5 py-2 rounded border border-slate-300 text-xs text-left bg-slate-50">1 Day</button>
+              <button onclick="selectDaysFilter('5 Day')" data-days="5 Day" class="slicer-btn px-2.5 py-2 rounded border border-slate-300 text-xs text-left bg-slate-50">5 Day</button>
+              <button onclick="selectDaysFilter('20 Day')" data-days="20 Day" class="slicer-btn px-2.5 py-2 rounded border border-slate-300 text-xs text-left bg-slate-50">20 Day</button>
+              <button onclick="selectDaysFilter('50 Day')" data-days="50 Day" class="slicer-btn px-2.5 py-2 rounded border border-slate-300 text-xs text-left bg-slate-50">50 Day</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom Navigation Bar -->
+  <nav class="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200 shadow-lg flex items-center justify-around py-1.5">
+    <button id="mNavAnalysis" onclick="switchTab('analysis')" class="flex flex-col items-center gap-0.5 px-3 py-1 text-emerald-700 font-bold text-[11px]">
+      <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+      <span>Analysis</span>
+    </button>
+    <button id="mNavJacpots" onclick="switchTab('jacpots')" class="relative flex flex-col items-center gap-0.5 px-3 py-1 text-slate-500 font-medium text-[11px]">
+      <i data-lucide="sparkles" class="w-5 h-5"></i>
+      <span>Jacpots</span>
+      <span id="mJacpotBadge" class="absolute -top-0.5 right-0 px-1.5 py-0 text-[9px] font-bold rounded-full bg-emerald-600 text-white tabular-nums">0</span>
+    </button>
+    <button onclick="triggerSync()" class="flex flex-col items-center gap-0.5 px-3 py-1 text-slate-500 font-medium text-[11px]">
+      <i data-lucide="refresh-cw" class="w-5 h-5"></i>
+      <span>Sync</span>
+    </button>
+    <button onclick="openSettings()" class="flex flex-col items-center gap-0.5 px-3 py-1 text-slate-500 font-medium text-[11px]">
+      <i data-lucide="smartphone" class="w-5 h-5"></i>
+      <span>Mobile</span>
+    </button>
+  </nav>
+
+  <!-- Settings & Mobile Link Modal -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-5 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <h3 class="text-sm font-bold text-slate-900">Mobile App &amp; Data Settings</h3>
+        <button onclick="closeSettings()" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs space-y-1">
+        <div class="font-bold text-emerald-900">Open on Android (Same Wi-Fi)</div>
+        <div id="lanUrlBox" class="font-mono text-emerald-800 font-bold break-all">http://127.0.0.1:8765</div>
+        <p class="text-[11px] text-emerald-700">Android Chrome me yeh link kholein → 3 dots (⋮) → <strong>Install app</strong> tap karein.</p>
+      </div>
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Sync Lookback (Calendar Days)</label>
+          <input id="cfgLookback" type="number" min="15" max="180" value="90" class="w-full border border-slate-300 rounded-lg px-3 py-2" />
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Optional NSE MCP HTTP URL</label>
+          <input id="cfgMcpUrl" type="text" placeholder="Leave blank for Official NSE Bhavcopy + Delivery" class="w-full border border-slate-300 rounded-lg px-3 py-2" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2 border-t border-slate-200">
+        <button onclick="closeSettings()" class="px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600">Cancel</button>
+        <button onclick="saveSettingsModal()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-700 text-white">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="hidden sm:block bg-white border-t border-slate-200 py-2.5 px-4 mt-4">
+    <div class="max-w-[1600px] mx-auto flex justify-between text-[11px] text-slate-500">
+      <span>NSE Cash Screener Mobile &amp; PC Edition</span>
+      <span>For educational &amp; informational screening only. Consult a SEBI-registered advisor before investing.</span>
+    </div>
+  </footer>
+
+  <script>
+    // PWA Registration & Install Prompt
+    let deferredInstallPrompt = null;
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      document.getElementById('installAppBtn').classList.remove('hidden');
+    });
+    async function installPwa() {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      document.getElementById('installAppBtn').classList.add('hidden');
+    }
+
+    // State
+    const DEFAULT_WATCHLIST = ['NIFTYBEES', 'BANKBEES', 'RELIANCE', 'HDFCBANK', 'TCS', 'INFY', 'SBIN', 'ICICIBANK', 'ITC', 'LT'];
+    let watchlist = JSON.parse(localStorage.getItem('nse_screener_watchlist') || 'null') || DEFAULT_WATCHLIST;
+    let currentSymbol = localStorage.getItem('nse_screener_last_symbol') || 'NIFTYBEES';
+    let currentAnalysis = null;
+    let currentJacpotRows = [];
+    let trendChartInstance = null;
+    let selectedJacpotDate = null;
+    let selectedJacpotDays = 'ALL';
+    let jacpotSort = { key: 'delivInCr', dir: 'desc' };
+    let dailySort = { key: 'date', dir: 'desc' };
+    let syncPoller = null, searchTimer = null, jacpotTimer = null;
+
+    function fmtIN(num, dec = 0) {
+      if (num === null || num === undefined || isNaN(num)) return '—';
+      return Number(num).toLocaleString('en-IN', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    }
+
+    function showToast(msg, isError = false) {
+      const box = document.getElementById('toastBox');
+      box.textContent = msg;
+      box.className = `fixed bottom-20 sm:bottom-5 left-3 right-3 sm:left-auto sm:right-5 z-50 sm:max-w-md px-4 py-3 rounded-xl shadow-xl border text-xs font-medium ${
+        isError ? 'bg-rose-900 text-rose-50 border-rose-700' : 'bg-slate-900 text-white border-slate-700'
+      }`;
+      box.classList.remove('hidden');
+      clearTimeout(box._t);
+      box._t = setTimeout(() => box.classList.add('hidden'), 4000);
+    }
+
+    function switchTab(tab) {
+      const isA = tab === 'analysis';
+      document.getElementById('viewAnalysis').classList.toggle('hidden', !isA);
+      document.getElementById('viewJacpots').classList.toggle('hidden', isA);
+      document.getElementById('tabAnalysis').className = isA
+        ? 'px-4 py-2.5 text-sm font-semibold border-b-2 border-emerald-700 text-emerald-800 flex items-center gap-2'
+        : 'px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-600 flex items-center gap-2';
+      document.getElementById('tabJacpots').className = !isA
+        ? 'px-4 py-2.5 text-sm font-semibold border-b-2 border-emerald-700 text-emerald-800 flex items-center gap-2'
+        : 'px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-600 flex items-center gap-2';
+      document.getElementById('mNavAnalysis').className = `flex flex-col items-center gap-0.5 px-3 py-1 text-[11px] ${isA ? 'text-emerald-700 font-bold' : 'text-slate-500 font-medium'}`;
+      document.getElementById('mNavJacpots').className = `relative flex flex-col items-center gap-0.5 px-3 py-1 text-[11px] ${!isA ? 'text-emerald-700 font-bold' : 'text-slate-500 font-medium'}`;
+      if (!isA) loadJacpots();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function renderWatchlist() {
+      document.getElementById('watchlistPills').innerHTML = watchlist.map(sym => {
+        const active = sym === currentSymbol;
+        return `<button onclick="selectSymbol('${sym}')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold shrink-0 ${
+          active ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-700'
+        }">${sym}</button>`;
+      }).join('');
+      document.getElementById('pinBtn').textContent = watchlist.includes(currentSymbol) ? 'Pinned ✓' : '+ Pin';
+    }
+
+    function togglePinCurrent() {
+      if (!currentSymbol) return;
+      if (watchlist.includes(currentSymbol)) {
+        if (watchlist.length > 1) watchlist = watchlist.filter(s => s !== currentSymbol);
+      } else {
+        watchlist.unshift(currentSymbol);
+        if (watchlist.length > 18) watchlist = watchlist.slice(0, 18);
+      }
+      localStorage.setItem('nse_screener_watchlist', JSON.stringify(watchlist));
+      renderWatchlist();
+    }
+
+    async function loadStatus() {
+      try {
+        const res = await fetch('/api/status');
+        const st = await res.json();
+        const hasData = (st.tradingDays || 0) > 0;
+        document.getElementById('emptyDbBanner').classList.toggle('hidden', hasData);
+        document.getElementById('headerSubtitle').textContent = hasData
+          ? `${fmtIN(st.symbolsWithDataCount)} NSE Stocks • Last EOD: ${st.latestDate}`
+          : 'Tap Sync to download NSE stocks';
+        document.getElementById('dbSummaryText').textContent = hasData
+          ? `Active: ${fmtIN(st.symbolsWithDataCount)} | ${st.earliestDate} → ${st.latestDate}`
+          : '0 days cached';
+        if (st.lanUrl) document.getElementById('lanUrlBox').textContent = st.lanUrl;
+        if (st.sync?.running) startSyncPolling();
+        return hasData;
+      } catch (err) {
+        showToast('Server se connect nahi ho paya.', true);
+        return false;
+      }
+    }
+
+    async function triggerSync() {
+      try {
+        const cfg = await (await fetch('/api/settings')).json();
+        const res = await fetch(`/api/sync?lookback_days=${cfg.lookback_days || 90}`, { method: 'POST' });
+        const data = await res.json();
+        showToast(data.message || 'NSE Sync started...');
+        startSyncPolling();
+      } catch (err) {
+        showToast('Sync error: ' + err.message, true);
+      }
+    }
+
+    function startSyncPolling() {
+      document.getElementById('syncProgressWrap').classList.remove('hidden');
+      clearInterval(syncPoller);
+      syncPoller = setInterval(async () => {
+        try {
+          const st = await (await fetch('/api/sync/status')).json();
+          const pct = st.total > 0 ? Math.min(100, Math.round((st.completed / st.total) * 100)) : 10;
+          document.getElementById('syncProgressText').textContent = st.message || 'Syncing...';
+          document.getElementById('syncProgressPct').textContent = `${pct}%`;
+          document.getElementById('syncProgressBar').style.width = `${Math.max(5, pct)}%`;
+          if (!st.running) {
+            clearInterval(syncPoller);
+            setTimeout(() => document.getElementById('syncProgressWrap').classList.add('hidden'), 1500);
+            showToast(st.message || 'Sync complete!');
+            if (await loadStatus()) {
+              await selectSymbol(currentSymbol);
+              await loadJacpots();
+            }
+          }
+        } catch (_) {}
+      }, 900);
+    }
+
+    // Live Symbol Search
+    const searchInput = document.getElementById('symbolSearchInput');
+    const dropdown = document.getElementById('symbolDropdown');
+    searchInput.addEventListener('input', () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => fetchSymbolSuggestions(searchInput.value), 160);
+    });
+    searchInput.addEventListener('focus', () => fetchSymbolSuggestions(searchInput.value));
+    document.addEventListener('click', (e) => {
+      if (!searchInput.contains(e.target) && !dropdown.contains(e.target)) dropdown.classList.add('hidden');
+    });
+
+    async function fetchSymbolSuggestions(q) {
+      try {
+        const data = await (await fetch(`/api/symbols?q=${encodeURIComponent(q.trim())}&limit=40`)).json();
+        const items = data.items || [];
+        dropdown.innerHTML = items.length
+          ? items.map(item => `
+              <button onclick="pickFromDropdown('${item.symbol}')" class="w-full px-3 py-2.5 text-left hover:bg-emerald-50 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <span class="text-xs font-bold text-slate-900">${item.symbol}</span>
+                  <span class="text-[11px] text-slate-500 ml-1.5 truncate">${item.name || ''}</span>
+                </div>
+                ${item.isEtf ? '<span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-blue-100 text-blue-700 shrink-0">ETF</span>' : ''}
+              </button>`).join('')
+          : '<div class="p-3 text-xs text-slate-500">Koi matching symbol nahi mila.</div>';
+        dropdown.classList.remove('hidden');
+      } catch (_) {}
+    }
+
+    function pickFromDropdown(sym) {
+      dropdown.classList.add('hidden');
+      searchInput.value = '';
+      selectSymbol(sym);
+    }
+
+    async function selectSymbol(sym) {
+      currentSymbol = sym.toUpperCase();
+      localStorage.setItem('nse_screener_last_symbol', currentSymbol);
+      renderWatchlist();
+      await reloadCurrentSymbol();
+    }
+
+    async function reloadCurrentSymbol() {
+      try {
+        const res = await fetch(`/api/analysis/${encodeURIComponent(currentSymbol)}`);
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          showToast(err.detail || `${currentSymbol} ka data nahi mila.`, true);
+          return;
+        }
+        currentAnalysis = await res.json();
+        renderAnalysis(currentAnalysis);
+      } catch (err) {
+        showToast('Load error: ' + err.message, true);
+      }
+    }
+
+    function renderAnalysis(data) {
+      document.getElementById('heroSymbol').textContent = data.symbol;
+      document.getElementById('heroCompany').textContent = data.companyName || data.symbol;
+      document.getElementById('heroDate').textContent = `${data.latestDate} (${data.tradingDays}D)`;
+      document.getElementById('heroClose').textContent = `₹${fmtIN(data.lastClose, 2)}`;
+      const pos = data.lastChange >= 0;
+      const chgEl = document.getElementById('heroChange');
+      chgEl.textContent = `${pos ? '+' : ''}${fmtIN(data.lastChange, 2)} (${pos ? '+' : ''}${fmtIN(data.lastChangePct, 2)}%)`;
+      chgEl.className = `text-xs font-bold tabular-nums ${pos ? 'text-emerald-600' : 'text-rose-600'}`;
+      const rPos = data.periodReturnPct >= 0;
+      const retEl = document.getElementById('heroPeriodReturn');
+      retEl.textContent = `${data.tradingDays}D: ${rPos ? '+' : ''}${fmtIN(data.periodReturnPct, 2)}%`;
+      retEl.className = `text-[11px] font-semibold tabular-nums mt-0.5 ${rPos ? 'text-emerald-700' : 'text-rose-700'}`;
+
+      renderRollingTable(data);
+      renderTrendChart(data);
+      renderDailyTable();
+    }
+
+    function renderRollingTable(data) {
+      const rows = data.rolling || [];
+      const maxPct = Math.max(...rows.map(r => Math.abs(r.pctPriceCng)), 1);
+      const maxDp = Math.max(...rows.map(r => r.delivPct), 1);
+      const maxAct = Math.max(...rows.map(r => r.action), 1);
+      const maxDcr = Math.max(...rows.map(r => r.delivInCr), 1);
+      const maxDqty = Math.max(...rows.map(r => r.delivQty), 1);
+      const maxVol = Math.max(...rows.map(r => r.volume), 1);
+      const bar = (val, max, col, txt, cls = '') => `<td class="py-1.5 px-2 text-right data-bar-cell ${cls}"><div class="data-bar-fill" style="width:${Math.min(100, Math.max(2, (Math.abs(val)/max)*92))}%; background:${col};"></div><span class="data-bar-text">${txt}</span></td>`;
+
+      let html = rows.map(r => `<tr>
+        <td class="py-1.5 px-2 font-semibold text-slate-800">${r.label}</td>
+        ${bar(r.pctPriceCng, maxPct, r.pctPriceCng >= 0 ? 'rgba(16,185,129,0.28)' : 'rgba(244,63,94,0.22)', `${r.pctPriceCng >= 0 ? '+' : ''}${fmtIN(r.pctPriceCng, 2)}%`, r.pctPriceCng >= 0 ? 'text-emerald-800 font-semibold' : 'text-rose-700 font-semibold')}
+        ${bar(r.delivPct, maxDp, 'rgba(34,197,94,0.32)', `${fmtIN(r.delivPct, 2)}%`)}
+        ${bar(r.action, maxAct, 'rgba(56,189,248,0.32)', fmtIN(r.action))}
+        ${bar(r.delivInCr, maxDcr, 'rgba(34,197,94,0.28)', fmtIN(r.delivInCr, 2))}
+        ${bar(r.delivQty, maxDqty, 'rgba(16,185,129,0.24)', fmtIN(r.delivQty))}
+        ${bar(r.volume, maxVol, 'rgba(16,185,129,0.28)', fmtIN(r.volume))}
+      </tr>`).join('');
+      const b = data.baseline || {};
+      html += `<tr class="bg-slate-100 font-bold text-slate-900 border-t-2 border-slate-300">
+        <td class="py-2 px-2">Baseline Avg</td><td class="py-2 px-2 text-right">—</td>
+        <td class="py-2 px-2 text-right">${fmtIN(b.delivPct, 2)}%</td>
+        <td class="py-2 px-2 text-right">${fmtIN(b.action)}</td>
+        <td class="py-2 px-2 text-right">${fmtIN(b.delivInCr, 2)}</td>
+        <td class="py-2 px-2 text-right">${fmtIN(b.delivQty)}</td>
+        <td class="py-2 px-2 text-right">${fmtIN(b.volume)}</td>
+      </tr>`;
+      document.getElementById('rollingTableBody').innerHTML = html;
+    }
+
+    function renderTrendChart(data) {
+      const chrono = [...(data.rows || [])].reverse();
+      if (trendChartInstance) trendChartInstance.destroy();
+      trendChartInstance = new Chart(document.getElementById('trendChart').getContext('2d'), {
+        data: {
+          labels: chrono.map(r => r.date),
+          datasets: [
+            { type: 'line', label: 'Close', data: chrono.map(r => r.close), borderColor: '#0f172a', borderWidth: 2, pointRadius: 0, tension: 0.15, yAxisID: 'yP' },
+            { type: 'line', label: 'VWAP', data: chrono.map(r => r.vwap), borderColor: '#d97706', borderWidth: 1.5, borderDash: [4, 3], pointRadius: 0, tension: 0.15, yAxisID: 'yP' },
+            { type: 'bar', label: 'Vol', data: chrono.map(r => r.volume), backgroundColor: chrono.map(r => r.result === 'JACPOT' ? 'rgba(16,185,129,0.85)' : 'rgba(148,163,184,0.4)'), borderRadius: 2, yAxisID: 'yV' }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { position: 'top', align: 'end', labels: { boxWidth: 10, font: { size: 10 } } } },
+          scales: {
+            x: { grid: { display: false }, ticks: { maxTicksLimit: 6, font: { size: 9 } } },
+            yP: { position: 'left', ticks: { font: { size: 9 }, callback: v => '₹' + v } },
+            yV: { position: 'right', grid: { display: false }, ticks: { font: { size: 9 }, callback: v => (v/1e6).toFixed(1) + 'M' } }
+          }
+        }
+      });
+    }
+
+    function toggleDailySort(key) {
+      if (dailySort.key === key) dailySort.dir = dailySort.dir === 'asc' ? 'desc' : 'asc';
+      else { dailySort.key = key; dailySort.dir = key === 'delivPct' ? 'asc' : 'desc'; }
+      const arrow = dailySort.key === 'delivPct' ? (dailySort.dir === 'asc' ? '▲' : '▼') : '↕';
+      document.getElementById('dsort-delivPct').textContent = arrow;
+      document.getElementById('dailyDelivBtnArrow').textContent = arrow;
+      renderDailyTable();
+    }
+
+    function renderDailyTable() {
+      if (!currentAnalysis) return;
+      const filter = document.getElementById('resultFilterSelect').value;
+      const base = currentAnalysis.baseline || {};
+      const rows = [...(currentAnalysis.rows || [])]
+        .filter(r => filter === 'ALL' || r.result === filter)
+        .sort((a, b) => {
+          const av = a[dailySort.key], bv = b[dailySort.key];
+          const cmp = typeof av === 'string' ? av.localeCompare(bv) : (Number(av) - Number(bv));
+          return dailySort.dir === 'asc' ? cmp : -cmp;
+        });
+
+      document.getElementById('dailyTableBody').innerHTML = rows.map(r => {
+        const dpHi = r.delivPct > base.delivPct ? 'bg-lime-300/75 font-bold text-slate-900' : '';
+        const dcrHi = r.delivInCr > base.delivInCr ? 'bg-lime-300/75 font-bold text-slate-900' : '';
+        const pCls = r.priceCng >= 0 ? 'text-emerald-700' : 'text-rose-700';
+        const resCell = r.result === 'JACPOT'
+          ? '<span class="px-2 py-0.5 rounded bg-emerald-600 text-white font-extrabold text-[10px]">JACPOT</span>'
+          : (r.result === '^' ? '<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold text-[10px]">^</span>' : '<span class="text-slate-400">---</span>');
+        return `<tr>
+          <td class="py-1.5 px-2 whitespace-nowrap font-medium">${r.date}</td>
+          <td class="py-1.5 px-2 text-right font-semibold">${fmtIN(r.close, 2)}</td>
+          <td class="py-1.5 px-2 text-right">${fmtIN(r.vwap, 2)}</td>
+          <td class="py-1.5 px-2 text-right font-semibold ${pCls}">${r.pctPriceCng >= 0 ? '+' : ''}${fmtIN(r.pctPriceCng, 2)}%</td>
+          <td class="py-1.5 px-2 text-right ${dpHi}">${fmtIN(r.delivPct, 2)}%</td>
+          <td class="py-1.5 px-2 text-right">${fmtIN(r.action)}</td>
+          <td class="py-1.5 px-2 text-right ${dcrHi}">${fmtIN(r.delivInCr, 2)}</td>
+          <td class="py-1.5 px-2 text-right ${r.avgDelivChg >= 0 ? 'text-emerald-700' : 'text-rose-700'}">${r.avgDelivChg >= 0 ? '+' : ''}${fmtIN(r.avgDelivChg, 2)}%</td>
+          <td class="py-1.5 px-2 text-center">${resCell}</td>
+          <td class="py-1.5 px-2 text-right">${fmtIN(r.delivQty)}</td>
+          <td class="py-1.5 px-2 text-right">${fmtIN(r.volume)}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    // Jacpots + % DELIV Sort
+    function debouncedLoadJacpots() {
+      clearTimeout(jacpotTimer);
+      jacpotTimer = setTimeout(loadJacpots, 220);
+    }
+
+    function selectDaysFilter(days) {
+      selectedJacpotDays = days;
+      document.querySelectorAll('[data-days]').forEach(btn => btn.classList.toggle('active', btn.dataset.days === days));
+      loadJacpots();
+    }
+
+    function selectDateFilter(d) {
+      selectedJacpotDate = d;
+      loadJacpots();
+    }
+
+    function toggleJacpotSort(key) {
+      if (jacpotSort.key === key) jacpotSort.dir = jacpotSort.dir === 'asc' ? 'desc' : 'asc';
+      else { jacpotSort.key = key; jacpotSort.dir = (key === 'delivPct' || key === 'symbol' || key === 'days') ? 'asc' : 'desc'; }
+      syncJacpotSortUI();
+      renderJacpotsTable();
+    }
+
+    function onJacpotSortSelect(val) {
+      const [key, dir] = val.split(':');
+      jacpotSort = { key, dir };
+      syncJacpotSortUI();
+      renderJacpotsTable();
+    }
+
+    function syncJacpotSortUI() {
+      ['symbol', 'close', 'delivPct', 'delivInCr'].forEach(k => {
+        const el = document.getElementById(`jsort-${k}`);
+        if (!el) return;
+        el.textContent = jacpotSort.key === k ? (jacpotSort.dir === 'asc' ? '▲' : '▼') : '↕';
+      });
+      const val = `${jacpotSort.key}:${jacpotSort.dir}`;
+      ['jacpotSortSelect', 'mobileSortSelect'].forEach(id => {
+        const s = document.getElementById(id);
+        if (s && [...s.options].some(o => o.value === val)) s.value = val;
+      });
+    }
+
+    function renderJacpotsTable() {
+      const rows = [...currentJacpotRows].sort((a, b) => {
+        const av = a[jacpotSort.key], bv = b[jacpotSort.key];
+        const cmp = jacpotSort.key === 'days' ? (parseInt(av, 10) - parseInt(bv, 10)) : (typeof av === 'string' ? av.localeCompare(bv) : (Number(av) - Number(bv)));
+        return jacpotSort.dir === 'asc' ? cmp : -cmp;
+      });
+
+      document.getElementById('jacpotsTableBody').innerHTML = rows.length
+        ? rows.map(r => `
+            <tr class="hover:bg-emerald-50 active:bg-emerald-100 cursor-pointer" onclick="jumpToAnalysis('${r.symbol}')">
+              <td class="py-2 px-2.5 font-bold text-emerald-800">${r.symbol}</td>
+              <td class="py-2 px-2 text-slate-600 whitespace-nowrap">${r.days}</td>
+              <td class="py-2 px-2 text-right font-medium">₹${fmtIN(r.close, 2)}</td>
+              <td class="py-2 px-2 text-right font-bold text-slate-900">${fmtIN(r.delivPct, 2)}%</td>
+              <td class="py-2 px-2.5 text-right font-semibold text-emerald-800">${fmtIN(r.delivInCr, 2)}</td>
+            </tr>`).join('')
+        : '<tr><td colspan="5" class="py-8 text-center text-slate-400">Koi JACKPOT match nahi mila.</td></tr>';
+    }
+
+    async function loadJacpots() {
+      const q = document.getElementById('jacpotFilterInput').value.trim();
+      const params = new URLSearchParams({ days: selectedJacpotDays, q });
+      if (selectedJacpotDate) params.set('date', selectedJacpotDate);
+      try {
+        const data = await (await fetch(`/api/jacpots?${params.toString()}`)).json();
+        selectedJacpotDate = data.selectedDate;
+        currentJacpotRows = data.rows || [];
+
+        const m = fmtIN(data.totalMatches || 0);
+        document.getElementById('jacpotCountBadge').textContent = m;
+        document.getElementById('mJacpotBadge').textContent = m;
+        document.getElementById('jacpotScanMeta').textContent = data.selectedDate
+          ? `${fmtIN(data.totalScanned)} stocks • ${data.selectedDate} • ${m} matches`
+          : 'No data synced yet.';
+
+        const dates = data.dates || [];
+        document.getElementById('dateSlicerGrid').innerHTML = dates.map(d =>
+          `<button onclick="selectDateFilter('${d}')" class="slicer-btn ${d === selectedJacpotDate ? 'active' : ''} px-2 py-1.5 rounded border border-slate-300 text-[11px] bg-slate-50 tabular-nums">${d}</button>`
+        ).join('');
+        document.getElementById('mobileDateSelect').innerHTML = dates.map(d =>
+          `<option value="${d}" ${d === selectedJacpotDate ? 'selected' : ''}>Date: ${d}</option>`
+        ).join('');
+
+        syncJacpotSortUI();
+        renderJacpotsTable();
+      } catch (err) {
+        showToast('Jacpots error: ' + err.message, true);
+      }
+    }
+
+    function jumpToAnalysis(sym) {
+      switchTab('analysis');
+      selectSymbol(sym);
+    }
+
+    async function handleCsvUpload(ev) {
+      const file = ev.target.files?.[0];
+      if (!file) return;
+      try {
+        const txt = await file.text();
+        const res = await fetch('/api/upload-csv', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: txt });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Upload failed');
+        showToast(`${fmtIN(data.uploadedRows)} rows imported!`);
+        await loadStatus();
+        await reloadCurrentSymbol();
+      } catch (err) {
+        showToast('CSV error: ' + err.message, true);
+      } finally {
+        ev.target.value = '';
+      }
+    }
+
+    function exportCurrentCsv() {
+      if (!currentAnalysis?.rows?.length) return showToast('Pehle koi symbol load karein.', true);
+      const cols = ['date','symbol','prevClose','close','vwap','priceCng','pctPriceCng','delivPct','action','delivInCr','avgDelivChg','result','delivQty','volume'];
+      const csv = [cols.join(','), ...currentAnalysis.rows.map(r => cols.map(c => r[c]).join(','))].join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+      a.download = `${currentAnalysis.symbol}_screener.csv`;
+      a.click();
+    }
+
+    async function openSettings() {
+      const cfg = await (await fetch('/api/settings')).json();
+      document.getElementById('cfgLookback').value = cfg.lookback_days || 90;
+      document.getElementById('cfgMcpUrl').value = cfg.mcp_server_url || '';
+      document.getElementById('settingsModal').classList.remove('hidden');
+    }
+    function closeSettings() { document.getElementById('settingsModal').classList.add('hidden'); }
+    async function saveSettingsModal() {
+      const mcp = document.getElementById('cfgMcpUrl').value.trim();
+      await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          data_source: mcp ? 'mcp_bridge' : 'nse_direct',
+          mcp_server_url: mcp,
+          lookback_days: parseInt(document.getElementById('cfgLookback').value, 10) || 90
+        })
+      });
+      closeSettings();
+      showToast('Settings saved!');
+    }
+
+    (async function init() {
+      lucide.createIcons();
+      renderWatchlist();
+      if (await loadStatus()) {
+        await selectSymbol(currentSymbol);
+        loadJacpots();
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -593,6 +593,14 @@ def compute_market_jacpots(target_date: Optional[str] = None, days_filter: Optio
 # ---------------------------------------------------------------------------
 # Pure-Python HTTP Request Handler
 # ---------------------------------------------------------------------------
+def _resolve_asset(name: str) -> Path:
+    clean = Path(name).name
+    for candidate in (STATIC_DIR / clean, BASE_DIR / clean):
+        if candidate.exists() and candidate.is_file():
+            return candidate
+    return STATIC_DIR / clean
+
+
 class ScreenerHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args: Any) -> None:
         return  # Keep console clean on Android Termux & Windows
@@ -640,17 +648,17 @@ class ScreenerHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/":
-            self._send_file(STATIC_DIR / "index.html")
+            self._send_file(_resolve_asset("index.html"))
             return
         if path == "/manifest.json":
-            self._send_file(STATIC_DIR / "manifest.json")
+            self._send_file(_resolve_asset("manifest.json"))
             return
         if path == "/sw.js":
-            self._send_file(STATIC_DIR / "sw.js")
+            self._send_file(_resolve_asset("sw.js"))
             return
         if path.startswith("/static/"):
             rel = path[len("/static/"):].lstrip("/")
-            self._send_file((STATIC_DIR / rel).resolve())
+            self._send_file(_resolve_asset(rel))
             return
 
         if path == "/api/status":
